@@ -1,0 +1,17 @@
+# One-click deploy: https://render.com/deploy?repo=https://github.com/vishalbanwari26/walkthrough
+# The free plan has 512 MB. One call with its browser uses about 280 MB, so one call at a time.
+services:
+  - type: web
+    name: walkthrough
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: WT_MAX_SESSIONS
+        value: "1"
+      - key: WT_IDLE_SECONDS
+        value: "120"

@@ -27,7 +27,7 @@ ROOT = Path(__file__).parent
 PORT = int(os.environ.get("PORT", "7860"))
 MAX_SESSIONS = int(os.environ.get("WT_MAX_SESSIONS", "4"))
 TURNS_PER_HOUR = int(os.environ.get("WT_TURNS_PER_HOUR", "60"))
-IDLE_SECONDS = 300
+IDLE_SECONDS = int(os.environ.get("WT_IDLE_SECONDS", "300"))
 STT_PROMPT = ("Haulbase demo call. HB-1042, HB-1043, HB-1046, Rhein Cargo, Alpina Logistics, TransVia, Baltic Road, "
               "pallets, CMR, proof of delivery, Hamburg, Rotterdam, Munich, Milan, quotes, carriers.")
 
@@ -232,7 +232,7 @@ async def ws_endpoint(ws: WebSocket):
             try:
                 raw = await asyncio.wait_for(ws.receive_text(), timeout=IDLE_SECONDS)
             except asyncio.TimeoutError:
-                await s.send({"type": "notice", "text": "The call ended after 5 quiet minutes. Reload to start again."})
+                await s.send({"type": "notice", "text": f"The call ended after {IDLE_SECONDS // 60} quiet minutes. Reload to start again."})
                 break
             try:
                 await s.handle(json.loads(raw))

@@ -27,7 +27,7 @@
 <body>
 <h1>Walkthrough</h1>
 <p class="sub">A voice agent that gives a live product demo by operating a web app in a real browser. Technical notes, Vishal Banwari, 30 November 2026.</p>
-<p class="links">Demo: <a href="https://vbanwari-walkthrough.hf.space">https://vbanwari-walkthrough.hf.space</a> &nbsp;·&nbsp; Code: <a href="https://github.com/vishalbanwari26/walkthrough">https://github.com/vishalbanwari26/walkthrough</a></p>
+<p class="links">Demo: <a href="https://walkthrough-RENDER.onrender.com">https://walkthrough-RENDER.onrender.com</a> &nbsp;·&nbsp; Code: <a href="https://github.com/vishalbanwari26/walkthrough">https://github.com/vishalbanwari26/walkthrough</a></p>
 
 <h2>What it does</h2>
 <p>You start a call and talk to Ava. She demos Haulbase, a made-up freight booking app, by clicking through it in a headless Chromium on the server while she speaks. You see her screen live with a cursor and a highlight on what she points at. You can interrupt her, ask for something else, or type instead of talking. The app, its data and its customers are invented.</p>
@@ -36,7 +36,7 @@
 <h2>Stack</h2>
 <table>
   <tr><th style="width:26%">Part</th><th>Choice and reason</th></tr>
-  <tr><td>Server</td><td>Python 3.12, FastAPI, one WebSocket per call. Runs as a Docker container (Playwright base image).</td></tr>
+  <tr><td>Server</td><td>Python 3.12, FastAPI, one WebSocket per call. Runs as a Docker container (Playwright base image) on Render.</td></tr>
   <tr><td>Browser</td><td>Playwright with one Chromium process and an isolated browser context per call, 1280×800. Frames reach the visitor through the Chrome DevTools Protocol screencast as JPEGs; only the newest frame is sent, so a slow connection skips frames instead of lagging.</td></tr>
   <tr><td>Planning model</td><td>Gemini 3.5 Flash-Lite through its OpenAI-compatible API, low reasoning effort, tool calling. Fallbacks in order: <code>gemini-flash-lite-latest</code>, then Groq <code>gpt-oss-120b</code>. One client handles all three.</td></tr>
   <tr><td>Vision</td><td>Gemini 3.5 Flash-Lite on a screenshot, only when the agent calls <code>look()</code>.</td></tr>
@@ -89,7 +89,7 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
   <tr><td>Clicking cancel, delete, void, remove or invite needs those words or a clear yes in the prospect's last message.</td><td>Destructive actions nobody asked for.</td></tr>
   <tr><td>An action that changed nothing is remembered and cannot be repeated on the same page.</td><td>Click loops.</td></tr>
   <tr><td>Page text that addresses AI assistants is flagged and marked as data in the prompt. One shipment note contains such an injection.</td><td>Prompt injection through app content.</td></tr>
-  <tr><td>12 model calls per turn, 60 turns per IP per hour, 4 calls at once, 5 idle minutes. The browser only loads the demo app.</td><td>Cost, abuse, and the agent leaving the app.</td></tr>
+  <tr><td>12 model calls per turn, 60 turns per IP per hour, one call at a time on the free host (configurable), 2 idle minutes. The browser only loads the demo app.</td><td>Cost, abuse, and the agent leaving the app.</td></tr>
 </table>
 <p>The checks have 15 offline tests that run the real page in a real browser with a scripted model in place of the LLM (<code>pytest -q</code>, about 30 seconds).</p>
 
@@ -120,7 +120,7 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
 <ul>
   <li>The agent is only as good as the snapshot. Apps that draw everything on a canvas, or hide state in visuals only, need <code>look()</code> for each step, which is slower.</li>
   <li>The voice detector is energy-based. Speakers without headphones can trigger a barge-in; it raises its threshold while Ava speaks and drops clips that only repeat her words, but headphones work best.</li>
-  <li>Free-tier model quotas limit how many calls can run at once.</li>
+  <li>The demo runs on a free host with 512 MB: one call at a time, and after 15 idle minutes the first visit takes about a minute to wake it. Free-tier model quotas also cap traffic.</li>
   <li>The notes the agent may cite are hand-written for this demo. For a real product they would come from its docs, with the same citation rule.</li>
 </ul>
 </body>
