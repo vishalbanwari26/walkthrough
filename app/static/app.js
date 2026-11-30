@@ -96,6 +96,7 @@ const voice = (() => {
       if (!("speechSynthesis" in window)) return res();
       const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.onend = res; u.onerror = res;
       const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+      window.__wtUtterance = u;  // Chrome can drop an utterance that is garbage-collected mid-sentence
       speechSynthesis.speak(u);
     });
   }
