@@ -49,6 +49,8 @@ button.small { padding: 4px 10px; font-size: 13px; }
 .call { display: flex; align-items: center; gap: 10px; }
 .mic { min-width: 92px; }
 .mic.on { background: #065f46; border-color: #10b981; }
+.stop { background: #7f1d1d; border-color: #ef4444; color: #fff; }
+.hp { display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 .meter { flex: 1; height: 6px; background: var(--panel2); border-radius: 99px; overflow: hidden; }
 .meter i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .08s; }
 .transcript { flex: 1 1 40%; min-height: 120px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }

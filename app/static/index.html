@@ -20,7 +20,7 @@
       <img id="screen" alt="The browser the agent is operating">
       <div id="start" class="start">
         <h1>Talk to a demo agent</h1>
-        <p>Ava demos <b>Haulbase</b>, a made-up freight booking app. She operates it live in a headless Chromium on the server while she talks. Interrupt her any time.</p>
+        <p>Ava demos <b>Haulbase</b>, a made-up freight booking app. She operates it live in a headless Chromium on the server while she talks. You can cut in any time.</p>
         <label>You are
           <select id="persona">
             <option>an operations lead at a food distributor who is tired of chasing late trucks</option>
@@ -33,7 +33,7 @@
           <button id="go-voice" class="primary">Start the call (voice)</button>
           <button id="go-text">Start with text only</button>
         </div>
-        <p class="fine">Voice uses your microphone. Headphones work best. Nothing is stored after the call.</p>
+        <p class="fine">Voice uses your microphone. Ava stops listening while she talks; press Stop or the space bar to cut in, or tick Headphones to just talk over her. Nothing is stored after the call.</p>
       </div>
     </div>
     <div class="chaos">
@@ -52,9 +52,11 @@
   <aside class="side">
     <div class="call">
       <button id="mic" class="mic" disabled title="Microphone on or off">Mic off</button>
+      <button id="stop" class="stop" hidden title="Stop Ava (space bar)">Stop</button>
       <div class="meter"><i id="level"></i></div>
-      <span id="mic-note" class="fine"></span>
+      <label class="hp fine"><input type="checkbox" id="headphones"> Headphones</label>
     </div>
+    <div id="mic-note" class="fine"></div>
     <div id="transcript" class="transcript" aria-live="polite"></div>
     <div class="try" id="try">
       <button>Which shipments are late and why?</button>

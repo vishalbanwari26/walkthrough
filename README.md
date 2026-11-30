@@ -2,7 +2,7 @@
 
 A voice agent that gives a live product demo by operating a web app in a real browser.
 
-You talk to Ava. She demos Haulbase, a made-up freight booking app, by clicking through it in a headless Chromium on the server while she speaks. You watch her screen live, interrupt her, and ask for things. The app is fictional and all its data is invented.
+You talk to Ava. She demos Haulbase, a made-up freight booking app, by clicking through it in a headless Chromium on the server while she speaks. You watch her screen live, cut in, and ask for things. The app is fictional and all its data is invented.
 
 **Live demo:** https://walkthrough-dm3c.onrender.com
 **Technical notes (PDF):** [docs/technical-notes.pdf](docs/technical-notes.pdf)
@@ -35,7 +35,7 @@ browser mic ──> Whisper (Groq) ──> text
 - **Reading the page.** `app/snapshot.js` walks the DOM and writes a short text version of what a person would see: headings, text, tables, form fields, dialogs. Every element you can use gets a ref like `[e7] button "New shipment"`, stored on the element as `data-wt-ref`. The model acts on refs, never on CSS selectors, so a renamed or moved button is still found by what it means.
 - **Acting.** `app/browser.py` runs Playwright. One Chromium process, one isolated browser context per call. Clicks go to the ref's element with a visible cursor and highlight, so the viewer sees what Ava is pointing at. After each action the page is read again once the DOM has been quiet for 250 ms.
 - **Looking.** Canvas charts have no text. `look()` sends a screenshot to a vision model and the answer becomes evidence she can cite.
-- **Talking.** Each `say()` is spoken while the next action is already being planned. Actions wait until shortly before the sentence ends, so the screen moves with the voice instead of ahead of it. Talking over Ava stops her voice and her current plan.
+- **Talking.** Each `say()` is spoken while the next action is already being planned. Actions wait until shortly before the sentence ends, so the screen moves with the voice instead of ahead of it. Stop or the space bar cuts her off and cancels her current plan. With the Headphones switch on, you can simply talk over her (without headphones the mic would hear her own voice).
 
 ## Guardrails
 
@@ -67,4 +67,4 @@ Or with Docker: `docker build -t walkthrough . && docker run -p 7860:7860 --env-
 
 ## Stack
 
-FastAPI, Playwright (Chromium, CDP screencast), Gemini 3.5 Flash-Lite for planning (fallbacks: gemini-flash-lite-latest, then Groq gpt-oss-120b and gpt-oss-20b), Gemini for vision and speech, Whisper large-v3-turbo on Groq for transcription. No frontend framework.
+FastAPI, Playwright (Chromium, CDP screencast), Gemini 3.5 Flash-Lite for planning (fallbacks: gemini-flash-lite-latest, then Groq gpt-oss-120b and gpt-oss-20b), Gemini for vision, the browser's own voice for speech (one voice per call; Gemini TTS optional with ?voice=server), Whisper large-v3-turbo on Groq for transcription. No frontend framework.

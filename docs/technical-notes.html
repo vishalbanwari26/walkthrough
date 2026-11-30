@@ -41,7 +41,7 @@
   <tr><td>Planning model</td><td>Gemini 3.5 Flash-Lite through its OpenAI-compatible API, low reasoning effort, tool calling. Fallbacks in order: <code>gemini-flash-lite-latest</code>, then Groq <code>gpt-oss-120b</code> and <code>gpt-oss-20b</code> (Groq's free limit is per model). One client handles all three.</td></tr>
   <tr><td>Vision</td><td>Gemini 3.5 Flash-Lite on a screenshot, only when the agent calls <code>look()</code>.</td></tr>
   <tr><td>Speech to text</td><td>Whisper large-v3-turbo on Groq, with a short vocabulary prompt (shipment IDs, city names).</td></tr>
-  <tr><td>Text to speech</td><td>Gemini 3.8 Flash-Lite TTS. If it fails, the browser's own voice reads the sentence.</td></tr>
+  <tr><td>Text to speech</td><td>The browser's own voice, one fixed voice for the whole call. It has no quota and starts at once. A server voice (Gemini 3.8 Flash-Lite TTS) is optional with <code>?voice=server</code>; if it fails once, the call switches to the browser voice for good, so the voice never changes mid-call.</td></tr>
   <tr><td>Client</td><td>Plain HTML and JavaScript. Microphone with a small energy-based voice detector, MediaRecorder per utterance.</td></tr>
 </table>
 
@@ -75,7 +75,7 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
 <ul>
   <li><b>The screen follows the voice.</b> Actions wait until shortly before the current sentence is expected to end (15 characters per second), so the screen moves while she talks about it.</li>
   <li><b>No silent stretches.</b> If the model acts without having spoken, or after 3 seconds of quiet, the server says a short line built from the element itself ("Let me open the menu.") before the click.</li>
-  <li><b>Barge-in.</b> When you talk over Ava, the client stops her audio and the server cancels the running turn, closes any open tool calls in the history, and starts a new turn marked as an interruption.</li>
+  <li><b>Cutting in.</b> The Stop button or the space bar stops her voice; the server cancels the running turn, closes any open tool calls in the history, and the next thing you say is marked as an interruption. With the Headphones switch on, talking over her does the same. Without headphones the microphone hears Ava, and browsers do not cancel their own speech output, so by default she does not listen while she talks.</li>
   <li><b>Typing.</b> Text is typed key by key so it looks natural. Date and time fields are filled in one step, because typing them key by key garbles the value.</li>
 </ul>
 
@@ -100,27 +100,28 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
   <tr><td>Planning call, Gemini 3.5 Flash-Lite</td><td>median 1.5 s, 90th percentile 1.8 s</td></tr>
   <tr><td>Request to first spoken sentence (text in, sentence out)</td><td>1.4 to 2.2 s, median 1.7 s</td></tr>
   <tr><td>Speech to text, Whisper on Groq</td><td>0.25 to 0.6 s</td></tr>
-  <tr><td>Text to speech, one sentence</td><td>2.0 to 2.4 s</td></tr>
-  <tr><td>End of your speech to Ava's voice (0.8 s silence detection included)</td><td>about 4.5 to 6 s</td></tr>
-  <tr><td>Barge-in: interrupt to turn cancelled / to her next sentence</td><td>under 0.1 s / 1.3 s</td></tr>
+  <tr><td>Text to speech (browser voice)</td><td>starts at once; the optional server voice takes 2.0 to 2.4 s</td></tr>
+  <tr><td>End of your speech to Ava's voice (0.8 s silence detection + transcription + first sentence)</td><td>about 3 to 3.5 s</td></tr>
+  <tr><td>Interrupt to turn cancelled / to her next sentence</td><td>under 0.1 s / 1.3 s</td></tr>
   <tr><td>Full booking with hidden menu and renamed labels (route, cargo, quotes)</td><td>10 planning calls, about 30 s, speaking throughout</td></tr>
 </table>
-<p>The slowest link is speech synthesis. The next step would be a streaming TTS that starts playing after the first words, which should cut about 1.5 s from every reply.</p>
+<p>The slowest link is now planning plus silence detection. The next steps would be streaming the first sentence while the model is still writing, and a streaming speech model with good echo cancellation, so voice barge-in works without headphones.</p>
 
 <h2>What testing found</h2>
-<p>Five problems showed up only with real models or on the live host, and each now has a fix and, where possible, a test:</p>
+<p>Six problems showed up only with real models or on the live host, and each now has a fix and, where possible, a test:</p>
 <ul>
   <li>A sentence blocked for a stale ref came back citing only "conversation" and passed. Now "conversation" cannot carry names or codes.</li>
   <li>The model spelled out "two hundred eighty-two", which skipped the number check. Number words are now converted before checking.</li>
   <li>After about 40 messages the history window could start on a tool call, and both APIs rejected every later turn. The window now starts at a prospect turn.</li>
   <li>When Gemini was overloaded and one step fell back to Groq, Gemini then refused the history, because Groq's tool calls carry no Gemini thought signature. Calls from other models now get Google's documented skip value, and Groq gets the history without Google's fields. Overloads get one quick retry, and planning calls time out after 8 seconds.</li>
   <li>On the live host, Gemini hit its free per-minute limit and Groq's gpt-oss answered in plain text where a tool call was required, which Groq rejects. Now that case is retried, a text answer is allowed as a last resort, and any text answer gets the same checks as <code>say()</code>.</li>
+  <li>In a real voice test the voice changed between sentences and Ava kept interrupting herself. The free speech quota ran out mid-call, so some sentences fell back to another voice, and laptop speakers fed her own voice into the microphone. Now one browser voice is used for the whole call, and she does not listen while she talks unless Headphones is on.</li>
 </ul>
 
 <h2>Limits</h2>
 <ul>
   <li>The agent is only as good as the snapshot. Apps that draw everything on a canvas, or hide state in visuals only, need <code>look()</code> for each step, which is slower.</li>
-  <li>The voice detector is energy-based. Speakers without headphones can trigger a barge-in; it raises its threshold while Ava speaks and drops clips that only repeat her words, but headphones work best.</li>
+  <li>The voice detector is energy-based, and voice barge-in needs headphones. Without them you cut in with Stop or the space bar.</li>
   <li>The demo runs on a free host with 512 MB: one call at a time, and after 15 idle minutes the first visit takes about a minute to wake it. Free-tier model quotas also cap traffic.</li>
   <li>The notes the agent may cite are hand-written for this demo. For a real product they would come from its docs, with the same citation rule.</li>
 </ul>

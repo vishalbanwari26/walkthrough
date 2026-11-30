@@ -36,6 +36,7 @@ function setState(s, label) {
   agentState = s;
   const shown = voice && voice.busy() && s === "listening" ? "speaking" : s;
   stateEl.className = "state " + shown;
+  const stop = document.getElementById("stop"); if (stop) stop.hidden = !(shown === "speaking" || shown === "thinking");
   stateEl.textContent = label || { connecting: "connecting…", thinking: "thinking", listening: "listening", speaking: "speaking", idle: "not connected" }[shown] || shown;
 }
 
@@ -65,24 +66,41 @@ function step(m) {
 }
 
 // ---------- voice out ----------
+// One voice for the whole call. The browser's own voice is the default: no quota, no delay.
+// ?voice=server uses the server's TTS; if it fails once, the call switches to the browser
+// voice for good, so the voice never changes mid-call.
 const voice = (() => {
   const queue = []; let playing = null, epoch = 0;
+  let useServer = new URLSearchParams(location.search).get("voice") === "server";
+  let chosen = null;
+  function pickVoice() {
+    if (chosen || !("speechSynthesis" in window)) return chosen;
+    const all = speechSynthesis.getVoices();
+    const prefer = ["Google US English", "Samantha", "Microsoft Aria Online (Natural) - English (United States)",
+                    "Microsoft Jenny Online (Natural) - English (United States)", "Karen", "Daniel"];
+    chosen = prefer.map(n => all.find(v => v.name === n)).find(Boolean)
+          || all.find(v => v.lang === "en-US") || all.find(v => v.lang && v.lang.startsWith("en")) || null;
+    return chosen;
+  }
+  if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = pickVoice;
   async function fetchAudio(text) {
+    if (!useServer) return null;
     try {
       const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-      if (r.status !== 200) return null;
+      if (r.status !== 200) { useServer = false; return null; }
       return URL.createObjectURL(await r.blob());
-    } catch { return null; }
+    } catch { useServer = false; return null; }
   }
   function speakBrowser(text) {
     return new Promise(res => {
       if (!("speechSynthesis" in window)) return res();
       const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.onend = res; u.onerror = res;
+      const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
       speechSynthesis.speak(u);
     });
   }
   async function pump() {
-    if (playing || !queue.length) { if (!playing) setState(agentState); return; }
+    if (playing || !queue.length) { if (!playing) { lastSpokeAt = performance.now(); setState(agentState); } return; }
     const item = queue.shift(); const my = epoch;
     playing = item; setState(agentState);
     const url = await item.audio;
@@ -96,14 +114,17 @@ const voice = (() => {
   }
   return {
     enqueue(text) { queue.push({ text, audio: fetchAudio(text) }); pump(); },
-    stop() { epoch++; queue.length = 0; if (playing && playing.el) playing.el.pause(); playing = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); setState(agentState); },
+    stop() { epoch++; queue.length = 0; lastSpokeAt = performance.now(); if (playing && playing.el) playing.el.pause(); playing = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); setState(agentState); },
     busy() { return !!playing || queue.length > 0; },
     current() { return playing ? playing.text : ""; },
   };
 })();
 
 // ---------- voice in ----------
-let mic = null;
+let mic = null, lastSpokeAt = 0;
+// Without headphones the mic hears Ava, and browsers do not cancel their own speech output.
+// So by default she is not interrupted by voice while she talks: use Stop or the space bar.
+const headphones = () => $("#headphones").checked;
 async function micOn() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -111,7 +132,7 @@ async function micOn() {
     const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
     mic = { stream, ctx, an, rec: null, chunks: [], speaking: false, quietSince: 0, startAt: 0, floor: 0.01, on: true };
     $("#mic").disabled = false; $("#mic").classList.add("on"); $("#mic").textContent = "Mic on";
-    $("#mic-note").textContent = "Just talk. Talking over Ava interrupts her.";
+    $("#headphones").onchange();
     loop();
   } catch (e) {
     $("#mic-note").textContent = "No microphone access. You can type instead.";
@@ -135,7 +156,9 @@ function loop() {
   if (!mic.speaking) mic.floor = mic.floor * 0.98 + rms * 0.02;
   // While Ava speaks, demand a louder voice so her own audio does not trigger a barge-in.
   const thr = Math.max(0.018, mic.floor * 3) * (voice.busy() ? 2.2 : 1);
-  if (mic.on && rms > thr) {
+  const deaf = !headphones() && (voice.busy() || now - lastSpokeAt < 400);  // 400 ms for the room echo to die down
+  if (deaf && mic.speaking) { mic.speaking = false; mic.rec && mic.rec.stop(); mic.rec = null; }
+  if (mic.on && !deaf && rms > thr) {
     mic.quietSince = 0;
     if (!mic.speaking) startUtterance(now);
   } else if (mic.speaking) {
@@ -152,6 +175,7 @@ function startUtterance(now) {
   const type = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
   mic.rec = new MediaRecorder(mic.stream, type ? { mimeType: type } : undefined);
   mic.rec.ondataavailable = e => e.data.size && mic.chunks.push(e.data);
+  mic.rec.onstop = null;
   mic.rec.start();
 }
 
@@ -184,6 +208,17 @@ function endUtterance(now) {
 $("#go-voice").onclick = () => { if (!started) { started = true; primeAudio(); connect(true); } };
 $("#go-text").onclick = () => { if (!started) { started = true; primeAudio(); connect(false); $("#mic").disabled = false; } };
 $("#mic").onclick = micToggle;
+function stopAva() {
+  if (!voice.busy() && agentState !== "thinking") return;
+  voice.stop(); send({ type: "interrupt" });
+}
+$("#stop").onclick = stopAva;
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && document.activeElement.tagName !== "INPUT" && started) { e.preventDefault(); stopAva(); }
+});
+$("#headphones").onchange = () => {
+  $("#mic-note").textContent = headphones() ? "Talk any time. Talking over Ava interrupts her." : "Ava stops listening while she talks. Press Stop or the space bar to cut in.";
+};
 $("#say-form").onsubmit = e => {
   e.preventDefault();
   const t = $("#say-input").value.trim(); if (!t) return;
