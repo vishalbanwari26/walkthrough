@@ -194,3 +194,35 @@ def test_history_is_valid_for_each_provider():
     assert g[1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "real"
     q = _for_provider(hist, groq)
     assert all("extra_content" not in c for m in q for c in m["tool_calls"]) and all("_model" not in m for m in q)
+
+
+def test_plain_text_answers_are_checked_too(server):
+    # Groq sometimes answers in text instead of a tool call. That text gets the say() checks.
+    class TextLLM(ScriptedLLM):
+        async def chat(self, messages, tools=None, max_tokens=700):
+            self.seen.append(messages)
+            return Reply({"role": "assistant", "content": "Your on-time rate is 99.1% in Rotterdam."}, "script", "script", 1, 0, 0, [])
+
+    async def go():
+        hub = BrowserHub(); await hub.start()
+        events = []
+
+        async def emit(m):
+            events.append(m)
+
+        async def frame(_):
+            pass
+        b = DemoBrowser(hub, f"http://127.0.0.1:{PORT}", frame); await b.open()
+        await DemoAgent(b, TextLLM([]), emit).turn("How reliable are you?")
+        await b.close(); await hub.stop()
+        return events
+    events = asyncio.run(go())
+    assert said(events) == ["Let me pause there. What would you like to see next?"]
+    assert any("99.1" in g["detail"] for g in logs(events, "guard"))
+
+
+def test_chained_call_on_a_moved_ref_is_blocked(server):
+    # Two clicks in one response; the first opens a new page, so e7 no longer means "HB-1043".
+    events, snap, _ = asyncio.run(run([[("click", {"ref": "e2"}), ("click", {"ref": "e7"})]]))
+    assert any("changed meaning" in g["title"] for g in logs(events, "guard"))
+    assert "#/shipments" in snap.url

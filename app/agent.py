@@ -51,7 +51,9 @@ How to operate the app:
   If the navigation is hidden, look for a menu button.
 - A canvas or chart has no text in the snapshot. Call look() to read it.
 - If a cookie banner appears, choose only the necessary cookies, then carry on.
-- At most one browser action per response, optionally after a say().
+- If what they ask about is on another page, go there. Do not ask permission to navigate.
+- Usually one browser action per response, optionally after a say(). To fill several fields of the same form,
+  you may chain those field actions in one response (they keep their refs). Never chain past a click that opens a new page.
 - When a request needs browser actions, put a short say() first in the same response as the first action,
   telling them what you are opening (listen=false). They should never wait in silence.
 - Keep the unit that is on screen: pallets are pallets, shipments are shipments. Write numbers as digits.
@@ -151,8 +153,10 @@ def _narration(name: str, target: str) -> str:
         return "Let me open the menu."
     if name == "click" and target.startswith("link"):
         return f"Let me open {label}."
+    if name == "click" and re.search(r"cookie", label + target, re.I) or re.search(r"\bcookies?\b", label, re.I):
+        return "Let me close this cookie banner first."
     if name == "click":
-        return f"Now {label}."
+        return f"I'll click {label}."
     return f"Filling in {label.lower()}."
 
 
@@ -169,6 +173,7 @@ class DemoAgent:
         self.flagged: set[str] = set()
         self.dead_ends: set[tuple] = set()     # (tool, element name, page digest) that changed nothing
         self.look_answers: list[str] = []
+        self.plan_names: dict[str, str] = {}
         self.speech_until = 0.0
         self.said_this_turn = False
         self.last_user = ""
@@ -209,15 +214,18 @@ class DemoAgent:
             await self.log("llm", f"Plan: {plan}", f"{reply.provider} {reply.model}{fb} · {reply.tokens_in} in / {reply.tokens_out} out", reply.ms)
 
             if not calls:
+                # A plain-text answer gets the same checks as say(), with no evidence cited.
                 text = (reply.message.get("content") or "").strip()
                 self.history.append({"role": "assistant", "content": text or "(nothing)"})
-                if text:
-                    await self._say_plain(text)
+                result, ok, _, _ = await self._say({"text": text, "evidence": ["conversation"], "listen": True}) if text else ("", False, False, False)
+                if not ok:
+                    await self._say_plain("Let me pause there. What would you like to see next?")
                 break
 
             msg = {k: v for k, v in reply.message.items() if v is not None and k != "reasoning"}
             self.history.append(msg)
             self._open_calls = [c["id"] for c in calls]
+            self.plan_names = dict(self.browser.last.names) if self.browser.last else {}  # refs as the model saw them
             listen, snap_changed = False, False
             failed = False
             for i, call in enumerate(calls):
@@ -331,6 +339,12 @@ class DemoAgent:
             self.stats["blocked"] += 1
             await self.log("guard", f"Unknown ref {ref}", "Not on the current page. Sent the fresh snapshot back.", ok=False)
             return f"Ref {ref} does not exist on the current page. Use a ref from the latest snapshot.", False, False, False
+        seen = self.plan_names.get(ref)
+        if seen is not None and seen.split(" value=")[0] != target.split(" value=")[0]:
+            # A chained call whose ref now points at a different element: the page moved under the plan.
+            self.stats["blocked"] += 1
+            await self.log("guard", f"{ref} changed meaning", f"Planned on {seen[:60]}, now {target[:60]}. Not done.", ok=False)
+            return f"{ref} now points at something else. Read the new snapshot and find the element again.", False, False, False
         if name == "click" and DANGER.search(target) and not CONSENT.search(self.last_user):
             self.stats["blocked"] += 1
             await self.log("guard", "Needs the prospect's OK", f"{target} changes their data. Their last words did not ask for it.", ok=False)

@@ -37,6 +37,9 @@ PROVIDERS = [
              "GEMINI_API_KEY", {"reasoning_effort": "low"}),
     Provider("groq", "https://api.groq.com/openai/v1", os.environ.get("WT_GROQ_MODEL", "openai/gpt-oss-120b"),
              "GROQ_API_KEY", {"reasoning_effort": "low"}),
+    # Groq's free tier allows 8k tokens a minute per model, so a second model doubles the headroom.
+    Provider("groq-2", "https://api.groq.com/openai/v1", os.environ.get("WT_GROQ_FALLBACK", "openai/gpt-oss-20b"),
+             "GROQ_API_KEY", {"reasoning_effort": "low"}),
 ]
 VISION = Provider("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", os.environ.get("WT_VISION_MODEL", "gemini-3.5-flash-lite"), "GEMINI_API_KEY")
 
@@ -118,10 +121,18 @@ class LLM:
                     p.extra.pop("reasoning_effort", None)
                     r = await self.http.post(f"{p.base_url}/chat/completions", json=body, timeout=PLAN_TIMEOUT,
                                              headers={"Authorization": f"Bearer {p.key}"})
+                # gpt-oss on Groq sometimes answers in plain text although a tool call is required,
+                # and Groq rejects that. Try again once, then allow a text answer (the agent checks it).
+                for choice in ("required", "auto"):
+                    if not (r.status_code == 400 and "tool_use_failed" in r.text and tools):
+                        break
+                    body["tool_choice"] = choice
+                    r = await self.http.post(f"{p.base_url}/chat/completions", json=body, timeout=PLAN_TIMEOUT,
+                                             headers={"Authorization": f"Bearer {p.key}"})
             except httpx.HTTPError as e:
                 failed.append(f"{p.name}: {type(e).__name__}")
                 continue
-            if r.status_code == 429:
+            if r.status_code == 429:  # quotas are per model: skip this one for a while
                 self.cooldown[p.name] = time.time() + 30
             if r.status_code != 200:
                 detail = re.sub(r"\s+", " ", r.text)[:160]

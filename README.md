@@ -4,7 +4,7 @@ A voice agent that gives a live product demo by operating a web app in a real br
 
 You talk to Ava. She demos Haulbase, a made-up freight booking app, by clicking through it in a headless Chromium on the server while she speaks. You watch her screen live, interrupt her, and ask for things. The app is fictional and all its data is invented.
 
-**Live demo:** https://walkthrough-RENDER.onrender.com
+**Live demo:** https://walkthrough-dm3c.onrender.com
 **Technical notes (PDF):** [docs/technical-notes.pdf](docs/technical-notes.pdf)
 
 ## Try this
@@ -50,7 +50,7 @@ Each tool call is checked before it runs. A blocked call is not executed; the mo
 | Page text that looks like instructions to an AI is flagged | Prompt injection (one shipment note contains one) |
 | 12 model calls per turn, 60 turns per IP per hour, 1 call at a time on the free host, 2 minutes idle | Cost and abuse |
 
-The checks are tested offline against the real page in a real browser with a scripted model: `pytest -q` (15 tests).
+The checks are tested offline against the real page in a real browser with a scripted model: `pytest -q` (17 tests).
 
 ## Run it
 
@@ -67,4 +67,4 @@ Or with Docker: `docker build -t walkthrough . && docker run -p 7860:7860 --env-
 
 ## Stack
 
-FastAPI, Playwright (Chromium, CDP screencast), Gemini 3.5 Flash-Lite for planning (fallbacks: gemini-flash-lite-latest, then Groq gpt-oss-120b), Gemini for vision and speech, Whisper large-v3-turbo on Groq for transcription. No frontend framework.
+FastAPI, Playwright (Chromium, CDP screencast), Gemini 3.5 Flash-Lite for planning (fallbacks: gemini-flash-lite-latest, then Groq gpt-oss-120b and gpt-oss-20b), Gemini for vision and speech, Whisper large-v3-turbo on Groq for transcription. No frontend framework.

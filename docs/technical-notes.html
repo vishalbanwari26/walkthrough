@@ -27,7 +27,7 @@
 <body>
 <h1>Walkthrough</h1>
 <p class="sub">A voice agent that gives a live product demo by operating a web app in a real browser. Technical notes, Vishal Banwari, 30 November 2026.</p>
-<p class="links">Demo: <a href="https://walkthrough-RENDER.onrender.com">https://walkthrough-RENDER.onrender.com</a> &nbsp;·&nbsp; Code: <a href="https://github.com/vishalbanwari26/walkthrough">https://github.com/vishalbanwari26/walkthrough</a></p>
+<p class="links">Demo: <a href="https://walkthrough-dm3c.onrender.com">https://walkthrough-dm3c.onrender.com</a> &nbsp;·&nbsp; Code: <a href="https://github.com/vishalbanwari26/walkthrough">https://github.com/vishalbanwari26/walkthrough</a></p>
 
 <h2>What it does</h2>
 <p>You start a call and talk to Ava. She demos Haulbase, a made-up freight booking app, by clicking through it in a headless Chromium on the server while she speaks. You see her screen live with a cursor and a highlight on what she points at. You can interrupt her, ask for something else, or type instead of talking. The app, its data and its customers are invented.</p>
@@ -38,7 +38,7 @@
   <tr><th style="width:26%">Part</th><th>Choice and reason</th></tr>
   <tr><td>Server</td><td>Python 3.12, FastAPI, one WebSocket per call. Runs as a Docker container (Playwright base image) on Render.</td></tr>
   <tr><td>Browser</td><td>Playwright with one Chromium process and an isolated browser context per call, 1280×800. Frames reach the visitor through the Chrome DevTools Protocol screencast as JPEGs; only the newest frame is sent, so a slow connection skips frames instead of lagging.</td></tr>
-  <tr><td>Planning model</td><td>Gemini 3.5 Flash-Lite through its OpenAI-compatible API, low reasoning effort, tool calling. Fallbacks in order: <code>gemini-flash-lite-latest</code>, then Groq <code>gpt-oss-120b</code>. One client handles all three.</td></tr>
+  <tr><td>Planning model</td><td>Gemini 3.5 Flash-Lite through its OpenAI-compatible API, low reasoning effort, tool calling. Fallbacks in order: <code>gemini-flash-lite-latest</code>, then Groq <code>gpt-oss-120b</code> and <code>gpt-oss-20b</code> (Groq's free limit is per model). One client handles all three.</td></tr>
   <tr><td>Vision</td><td>Gemini 3.5 Flash-Lite on a screenshot, only when the agent calls <code>look()</code>.</td></tr>
   <tr><td>Speech to text</td><td>Whisper large-v3-turbo on Groq, with a short vocabulary prompt (shipment IDs, city names).</td></tr>
   <tr><td>Text to speech</td><td>Gemini 3.8 Flash-Lite TTS. If it fails, the browser's own voice reads the sentence.</td></tr>
@@ -71,7 +71,7 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
 </ul>
 
 <h2>How it acts</h2>
-<p>Each turn the model gets the conversation, the newest snapshot and seven tools: <code>say</code>, <code>click</code>, <code>type</code>, <code>select</code>, <code>scroll</code>, <code>press</code>, <code>look</code>. It answers with at most one browser action per step, usually after a short <code>say</code>. After every action the page is read again and the fresh snapshot goes back with the tool result. Older snapshots in the history are cut to one line, so the prompt stays around 2,500 tokens.</p>
+<p>Each turn the model gets the conversation, the newest snapshot and seven tools: <code>say</code>, <code>click</code>, <code>type</code>, <code>select</code>, <code>scroll</code>, <code>press</code>, <code>look</code>. It usually answers with one browser action per step, after a short <code>say</code>. Several fields of the same form may be filled in one step; before each chained action the code checks that the ref still names the element the model saw, and stops if the page moved. After every action the page is read again and the fresh snapshot goes back with the tool result. Older snapshots in the history are cut to one line, so the prompt stays around 2,500 tokens.</p>
 <ul>
   <li><b>The screen follows the voice.</b> Actions wait until shortly before the current sentence is expected to end (15 characters per second), so the screen moves while she talks about it.</li>
   <li><b>No silent stretches.</b> If the model acts without having spoken, or after 3 seconds of quiet, the server says a short line built from the element itself ("Let me open the menu.") before the click.</li>
@@ -91,7 +91,7 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
   <tr><td>Page text that addresses AI assistants is flagged and marked as data in the prompt. One shipment note contains such an injection.</td><td>Prompt injection through app content.</td></tr>
   <tr><td>12 model calls per turn, 60 turns per IP per hour, one call at a time on the free host (configurable), 2 idle minutes. The browser only loads the demo app.</td><td>Cost, abuse, and the agent leaving the app.</td></tr>
 </table>
-<p>The checks have 15 offline tests that run the real page in a real browser with a scripted model in place of the LLM (<code>pytest -q</code>, about 30 seconds).</p>
+<p>The checks have 17 offline tests that run the real page in a real browser with a scripted model in place of the LLM (<code>pytest -q</code>, about 30 seconds).</p>
 
 <h2>Measured</h2>
 <p>A scripted call over the WebSocket (<code>tools/live_run.py</code>): 9 prospect turns plus two "break the app" switches, 23 planning calls and 13 browser actions.</p>
@@ -103,17 +103,18 @@ MODAL OPEN "Cookie settings": it blocks the page behind it until closed.</pre>
   <tr><td>Text to speech, one sentence</td><td>2.0 to 2.4 s</td></tr>
   <tr><td>End of your speech to Ava's voice (0.8 s silence detection included)</td><td>about 4.5 to 6 s</td></tr>
   <tr><td>Barge-in: interrupt to turn cancelled / to her next sentence</td><td>under 0.1 s / 1.3 s</td></tr>
-  <tr><td>Full booking with hidden menu and renamed labels (route, cargo, quotes)</td><td>10 planning calls, 29 s</td></tr>
+  <tr><td>Full booking with hidden menu and renamed labels (route, cargo, quotes)</td><td>10 planning calls, about 30 s, speaking throughout</td></tr>
 </table>
 <p>The slowest link is speech synthesis. The next step would be a streaming TTS that starts playing after the first words, which should cut about 1.5 s from every reply.</p>
 
 <h2>What testing found</h2>
-<p>Four problems showed up only with real models, and each now has a fix and, where possible, a test:</p>
+<p>Five problems showed up only with real models or on the live host, and each now has a fix and, where possible, a test:</p>
 <ul>
   <li>A sentence blocked for a stale ref came back citing only "conversation" and passed. Now "conversation" cannot carry names or codes.</li>
   <li>The model spelled out "two hundred eighty-two", which skipped the number check. Number words are now converted before checking.</li>
   <li>After about 40 messages the history window could start on a tool call, and both APIs rejected every later turn. The window now starts at a prospect turn.</li>
   <li>When Gemini was overloaded and one step fell back to Groq, Gemini then refused the history, because Groq's tool calls carry no Gemini thought signature. Calls from other models now get Google's documented skip value, and Groq gets the history without Google's fields. Overloads get one quick retry, and planning calls time out after 8 seconds.</li>
+  <li>On the live host, Gemini hit its free per-minute limit and Groq's gpt-oss answered in plain text where a tool call was required, which Groq rejects. Now that case is retried, a text answer is allowed as a last resort, and any text answer gets the same checks as <code>say()</code>.</li>
 </ul>
 
 <h2>Limits</h2>
