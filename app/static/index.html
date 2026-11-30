@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walkthrough · voice demo agent</title>
+<meta name="description" content="A voice agent that gives a live product demo by operating the app in a real browser.">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="title"><b>Walkthrough</b><span>A voice agent that demos a web app by operating it in a real browser</span></div>
+  <nav><a href="/notes.pdf" target="_blank" rel="noopener">Technical notes (PDF)</a><a href="https://github.com/vishalbanwari26/walkthrough" target="_blank" rel="noopener">Source</a></nav>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span id="url">haulbase.example/dashboard</span><span id="agent-state" class="state idle">not connected</span></div>
+    <div class="screen-wrap">
+      <img id="screen" alt="The browser the agent is operating">
+      <div id="start" class="start">
+        <h1>Talk to a demo agent</h1>
+        <p>Ava demos <b>Haulbase</b>, a made-up freight booking app. She operates it live in a headless Chromium on the server while she talks. Interrupt her any time.</p>
+        <label>You are
+          <select id="persona">
+            <option>an operations lead at a food distributor who is tired of chasing late trucks</option>
+            <option>a finance manager who wants freight spend under control</option>
+            <option>an IT lead who cares about integrations and security</option>
+            <option>just curious, no particular role</option>
+          </select>
+        </label>
+        <div class="start-row">
+          <button id="go-voice" class="primary">Start the call (voice)</button>
+          <button id="go-text">Start with text only</button>
+        </div>
+        <p class="fine">Voice uses your microphone. Headphones work best. Nothing is stored after the call.</p>
+      </div>
+    </div>
+    <div class="chaos">
+      <div><b>Break the app</b> <span class="fine">Switch these on mid-demo. The agent is not told. It has to notice from the page.</span></div>
+      <div class="chips">
+        <label><input type="checkbox" data-chaos="rename"> Rename labels</label>
+        <label><input type="checkbox" data-chaos="menu"> Hide nav in a menu</label>
+        <label><input type="checkbox" data-chaos="icons"> Icon-only buttons</label>
+        <label><input type="checkbox" data-chaos="cookie"> Cookie wall</label>
+        <label><input type="checkbox" data-chaos="slow"> Slow pages</label>
+        <button id="reset" class="small">Reset app</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="call">
+      <button id="mic" class="mic" disabled title="Microphone on or off">Mic off</button>
+      <div class="meter"><i id="level"></i></div>
+      <span id="mic-note" class="fine"></span>
+    </div>
+    <div id="transcript" class="transcript" aria-live="polite"></div>
+    <div class="try" id="try">
+      <button>Which shipments are late and why?</button>
+      <button>Book 12 pallets from Munich to Milan</button>
+      <button>What does the weekly chart show?</button>
+      <button>Do you do ocean freight?</button>
+      <button>How much is the Team plan?</button>
+    </div>
+    <form id="say-form" class="say-form">
+      <input id="say-input" placeholder="Type to the agent (or just talk)" autocomplete="off" disabled>
+      <button disabled>Send</button>
+    </form>
+    <div class="tabs"><button class="on" data-tab="steps">Steps</button><button data-tab="sees">What the agent reads</button><span id="stats" class="fine"></span></div>
+    <div id="steps" class="panel"></div>
+    <pre id="sees" class="panel" hidden></pre>
+  </aside>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
